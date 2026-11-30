@@ -1,0 +1,261 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0f6b5c">
+<title>Conteo M5</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<style>
+/* Página de conteo para la bodega: cámara en vivo, funciona sin internet, todo queda en el celular. */
+:root{--bg:#f3f5f4;--card:#fff;--ink:#17201d;--muted:#5f6b67;--line:#dde3e0;--acc:#0f6b5c;--acc-soft:#e1f0ec;
+  --ok:#1d7a3e;--ok-soft:#e5f4ea;--bad:#b3261e;--bad-soft:#fde8e6;--dev:#8a4b00;--dev-soft:#fdebd3;color-scheme:light}
+@media (prefers-color-scheme:dark){:root{--bg:#111715;--card:#19211e;--ink:#e4ebe8;--muted:#97a39f;--line:#2c3632;--acc:#4cc2a8;--acc-soft:#1d3530;
+  --ok:#5fcf86;--ok-soft:#1b3324;--bad:#f2847b;--bad-soft:#3d201e;--dev:#f2a65a;--dev-soft:#3a2614;color-scheme:dark}}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:15px/1.45 system-ui,"Segoe UI",Roboto,Arial,sans-serif;padding:0 0 40px}
+button,input,textarea,select{font:inherit;color:inherit}
+header{position:sticky;top:0;z-index:5;background:var(--card);border-bottom:1px solid var(--line);padding:10px 16px calc(10px);display:flex;align-items:center;gap:10px}
+header b{font-size:17px;flex:1}
+.net{font-size:12px;font-weight:600}
+.net.on{color:var(--ok)} .net.off{color:var(--dev)}
+main{max-width:640px;margin:0 auto;padding:14px 16px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px;margin-bottom:12px}
+h2{font-size:16px;margin:0 0 8px}
+.help{font-size:13px;color:var(--muted);margin:4px 0 8px}
+.btn{border:1px solid var(--line);background:var(--card);border-radius:10px;padding:11px 14px;font-weight:600;cursor:pointer;min-height:46px}
+.btn.pri{background:var(--acc);border-color:var(--acc);color:#fff}
+@media (prefers-color-scheme:dark){.btn.pri{color:#0b1412}}
+.btn.danger{color:var(--bad)}
+.btn.sm{min-height:36px;padding:6px 12px;font-size:14px}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.grow{flex:1 1 auto}
+.bods{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:10px 0}
+.bod{border:2px solid var(--bc);background:var(--bs);border-radius:12px;padding:14px;text-align:left;cursor:pointer}
+.bod b{display:block;font-size:17px;color:var(--bc)} .bod span{font-size:12.5px;color:var(--muted)}
+.b-bod{--bc:var(--acc);--bs:var(--acc-soft)} .b-dev{--bc:var(--dev);--bs:var(--dev-soft)}
+.head{border:2px solid var(--bc);background:var(--bs);border-radius:12px;padding:10px 14px;margin-bottom:12px;display:flex;align-items:center;gap:8px}
+.head b{color:var(--bc);font-size:17px;flex:1}
+input[type=text],input[type=number],textarea{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px 12px;min-width:0}
+input:focus,textarea:focus,button:focus-visible{outline:2px solid var(--acc);outline-offset:1px}
+#camWrap{position:relative;border-radius:12px;overflow:hidden;background:#000;display:none;margin-bottom:10px}
+#vid{width:100%;max-height:52vh;object-fit:cover;display:block}
+#guia{position:absolute;left:8%;right:8%;top:38%;height:24%;border:3px solid rgba(255,255,255,.85);border-radius:10px;box-shadow:0 0 0 2000px rgba(0,0,0,.25);pointer-events:none}
+#camWrap.hit #guia{border-color:#5fcf86}
+.camBar{position:absolute;bottom:8px;left:8px;right:8px;display:flex;gap:8px;justify-content:space-between}
+.camBar .btn{background:rgba(0,0,0,.55);color:#fff;border-color:transparent}
+.camBar .btn.on{background:#f2c14e;color:#111}
+.last{border:1px solid var(--line);border-radius:12px;padding:12px;margin:10px 0;min-height:70px}
+.last.ok{background:var(--ok-soft);border-color:var(--ok)} .last.bad{background:var(--bad-soft);border-color:var(--bad)}
+.last .t{font-weight:700;font-size:16px} .last .s{font-size:13px;color:var(--muted);margin-top:2px}
+.last .big{font-size:30px;font-weight:800;font-variant-numeric:tabular-nums}
+.qty{display:flex;align-items:center;gap:6px;flex-wrap:wrap;font-size:13px;color:var(--muted);margin-top:8px}
+#q{width:64px}
+.stat{font-size:13px;color:var(--muted);margin:6px 2px 10px}
+.stat b{color:var(--ink)}
+table{width:100%;border-collapse:collapse}
+td{padding:8px 4px;border-bottom:1px solid var(--line);vertical-align:middle}
+td .c{font-family:ui-monospace,Consolas,monospace;font-size:12px;color:var(--muted)}
+td.n{text-align:right;white-space:nowrap}
+td.n input{width:62px;text-align:right;padding:6px}
+.pill{display:inline-block;padding:1px 8px;border-radius:999px;font-size:11.5px;font-weight:700;background:var(--bad-soft);color:var(--bad)}
+textarea{width:100%;min-height:150px;font-family:ui-monospace,Consolas,monospace;font-size:12px}
+dialog{border:1px solid var(--line);border-radius:14px;background:var(--card);color:var(--ink);width:min(560px,94vw);padding:16px}
+dialog::backdrop{background:rgba(0,0,0,.45)}
+.toast{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:10px;font-size:14px;opacity:0;transition:opacity .2s;pointer-events:none;z-index:50;max-width:92vw}
+.toast.on{opacity:1}
+.hide{display:none!important}
+</style>
+</head>
+<body>
+<header><b>Conteo M5</b><span id="net" class="net"></span></header>
+<main>
+  <!-- Inicio: elegir bodega -->
+  <section id="vIni">
+    <div class="card">
+      <h2>¿Qué bodega vas a contar?</h2>
+      <p class="help">Cuenta una bodega a la vez. Si cuentan dos personas, cada una usa su celular y se reparten los estantes para no contar lo mismo dos veces.</p>
+      <div class="bods">
+        <button type="button" class="bod b-bod" data-b="bodega"><b>Bodega</b><span>Lo que se vende en ML, Paris y Walmart</span></button>
+        <button type="button" class="bod b-dev" data-b="dev"><b>Devoluciones</b><span>Caja abierta o pérdida</span></button>
+      </div>
+      <label class="help" for="quien">¿Quién cuenta? (opcional)</label>
+      <input type="text" id="quien" placeholder="Ej: Juan" style="width:100%">
+    </div>
+    <div class="card">
+      <h2>Lista de productos</h2>
+      <p class="help" id="listaInfo"></p>
+      <p class="help">Con la lista, al escanear ves el nombre del producto. Sin la lista igual cuenta: el programa de inventario pone los nombres al pegar el conteo. Para traerla: en el inventario, pestaña <b>Conteo</b>, presiona <b>“Copiar lista para la app”</b> y pégala aquí.</p>
+      <button type="button" class="btn" id="btnLista">Pegar lista de productos</button>
+    </div>
+    <div class="card">
+      <h2>Antes de bajar a la bodega</h2>
+      <p class="help">Instala esta página como app: en Chrome, menú ⋮ → <b>“Instalar app”</b> o <b>“Agregar a la pantalla principal”</b>. Ábrela una vez con internet. Después funciona sin señal.</p>
+    </div>
+  </section>
+
+  <!-- Contando -->
+  <section id="vRun" class="hide">
+    <div class="head" id="head"><b id="bodN"></b><button type="button" class="btn sm" id="btnFin">Terminar</button></div>
+    <div id="camWrap"><video id="vid" playsinline muted></video><div id="guia"></div>
+      <div class="camBar"><button type="button" class="btn sm" id="btnTorch">🔦 Linterna</button><button type="button" class="btn sm" id="btnCamOff">✕ Cerrar cámara</button></div></div>
+    <button type="button" class="btn pri" id="btnCam" style="width:100%;font-size:17px">📷 Abrir cámara</button>
+    <div class="last" id="last"><div class="s">Apunta la cámara al código de barras de la caja.</div></div>
+    <div class="row">
+      <input type="text" id="manual" inputmode="numeric" class="grow" placeholder="O escribe el código y Enter" autocomplete="off">
+      <button type="button" class="btn sm" id="btnUndo">↶ Deshacer</button>
+    </div>
+    <div class="qty">Unidades por escaneo:
+      <button type="button" class="btn sm" data-q="1">1</button><button type="button" class="btn sm" data-q="6">6</button><button type="button" class="btn sm" data-q="10">10</button><button type="button" class="btn sm" data-q="12">12</button>
+      <input type="number" id="q" min="1" step="1" value="1" aria-label="Unidades por escaneo"><span>vuelve a 1 después de cada escaneo</span></div>
+    <p class="help">Para contar otra caja igual: saca el código de la imagen y vuelve a apuntar, o presiona <b>+1</b> en el producto.</p>
+    <div class="stat" id="stat"></div>
+    <div class="card" style="padding:6px 10px"><table><tbody id="lista"></tbody></table></div>
+  </section>
+
+  <!-- Terminado: enviar -->
+  <section id="vFin" class="hide">
+    <div class="card">
+      <h2>Conteo listo para pasar al inventario</h2>
+      <p class="help" id="finInfo"></p>
+      <div class="row" style="margin:10px 0">
+        <button type="button" class="btn pri grow" id="btnCopiar">📋 Copiar conteo</button>
+        <button type="button" class="btn grow" id="btnCompartir">📤 Enviar por WhatsApp…</button>
+      </div>
+      <p class="help">Después, en el inventario, pestaña <b>Conteo</b> → <b>“Pegar conteo de la app”</b>. Si cuentan dos personas, pegas los dos conteos uno tras otro y el programa los suma.</p>
+      <textarea id="txtFin" readonly aria-label="Conteo en texto"></textarea>
+      <div class="row" style="margin-top:10px">
+        <button type="button" class="btn" id="btnVolver">← Seguir contando</button>
+        <button type="button" class="btn danger" id="btnNuevo">Borrar y empezar otro</button>
+      </div>
+    </div>
+  </section>
+</main>
+
+<dialog id="dlgLista"><form method="dialog">
+  <h2>Pegar lista de productos</h2>
+  <p class="help">Mantén presionado el cuadro y elige “Pegar”.</p>
+  <textarea id="txtLista" placeholder="LISTA-M5…"></textarea>
+  <div class="row" style="justify-content:flex-end;margin-top:10px"><button class="btn" value="no">Cancelar</button><button class="btn pri" value="si" id="okLista">Guardar lista</button></div>
+</form></dialog>
+<dialog id="dlgAsk"><form method="dialog">
+  <p id="askTxt"></p>
+  <div class="row" style="justify-content:flex-end"><button class="btn" value="no">Cancelar</button><button class="btn pri" value="si" id="askOk">Confirmar</button></div>
+</form></dialog>
+<div class="toast" id="toast" role="status"></div>
+
+<script>
+"use strict";
+const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)];
+const esc=s=>(s??"").toString().replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const n0=v=>new Intl.NumberFormat("es-CL").format(v||0);
+const BODS={bodega:{n:"Bodega",cls:"b-bod"},dev:{n:"Devoluciones",cls:"b-dev"}};
+const K_C="m5_conteo_v1",K_L="m5_lista_v1";
+// Los códigos se comparan sin ceros a la izquierda (EAN-13 vs UPC-A son el mismo código).
+const clave=c=>{c=String(c||"").trim();const d=c.replace(/\D/g,"");return d&&d===c.replace(/\s/g,"")?d.replace(/^0+/,""):c.toUpperCase()};
+function toast(t){const e=$("#toast");e.textContent=t;e.classList.add("on");clearTimeout(e._t);e._t=setTimeout(()=>e.classList.remove("on"),2600)}
+function ask(t,ok){return new Promise(r=>{const d=$("#dlgAsk");$("#askTxt").textContent=t;$("#askOk").textContent=ok||"Confirmar";d.returnValue="";d.onclose=()=>r(d.returnValue==="si");d.showModal()})}
+const leer=k=>{try{return JSON.parse(localStorage.getItem(k)||"null")}catch(_){return null}};
+let guardaOk=true;const grabar=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v));guardaOk=true}catch(_){guardaOk=false}};
+
+/* --- estado --- */
+let C=leer(K_C);            // {id,bodega,quien,inicio,items:{codigo:cant},orden:[codigo...],log:[{c,q}],fin:false}
+let L=leer(K_L)||null;      // {fecha,n,map:{clave:nombre}}
+function nombre(c){return L&&L.map?L.map[clave(c)]||null:null}
+function save(){grabar(K_C,C);render()}
+
+/* --- conexión --- */
+function net(){const on=navigator.onLine,e=$("#net");e.className="net "+(on?"on":"off");e.textContent=on?"● Con internet":"● Sin internet (funciona igual)"}
+addEventListener("online",net);addEventListener("offline",net);net();
+
+/* --- sonido --- */
+let AC=null;
+function ac(){try{if(!AC){const X=window.AudioContext||window.webkitAudioContext;if(X)AC=new X()}if(AC&&AC.state==="suspended")AC.resume()}catch(_){}}
+function tono(f,t,d,ty){const o=AC.createOscillator(),g=AC.createGain();o.type=ty;o.frequency.value=f;g.gain.setValueAtTime(.0001,t);g.gain.exponentialRampToValueAtTime(.45,t+.01);g.gain.exponentialRampToValueAtTime(.0001,t+d);o.connect(g).connect(AC.destination);o.start(t);o.stop(t+d+.03)}
+function beep(ok){try{ac();if(AC){const t=AC.currentTime;if(ok)tono(1760,t,.1,"sine");else{tono(330,t,.15,"square");tono(260,t+.2,.18,"square")}}}catch(_){}
+  try{navigator.vibrate&&navigator.vibrate(ok?60:[150,90,150])}catch(_){}}
+
+/* --- pantallas --- */
+function render(){const vista=!C?"ini":C.fin?"fin":"run";$("#vIni").classList.toggle("hide",vista!=="ini");$("#vRun").classList.toggle("hide",vista!=="run");$("#vFin").classList.toggle("hide",vista!=="fin");
+  $("#listaInfo").innerHTML=L&&L.n?`✓ Lista cargada: <b>${n0(L.n)} productos</b> (del ${esc(L.fecha||"")}).`:"Todavía no cargas la lista de productos.";
+  if(!C)return;
+  const b=BODS[C.bodega];$("#head").className="head "+b.cls;$("#bodN").textContent="Contando: "+b.n+(C.quien?" · "+C.quien:"");
+  const cods=C.orden.filter(c=>C.items[c]>0),u=cods.reduce((s,c)=>s+C.items[c],0),sinN=L?cods.filter(c=>!nombre(c)).length:0;
+  $("#stat").innerHTML=`<b>${n0(cods.length)}</b> productos · <b>${n0(u)}</b> unidades${sinN?` · <span style="color:var(--bad)">${sinN} sin nombre en la lista</span>`:""}<br>${guardaOk?"✓ Guardado en este celular":'<span style="color:var(--bad)">⚠ No se pudo guardar en el celular: no cierres esta página.</span>'}`;
+  $("#lista").innerHTML=cods.slice().reverse().map(c=>{const nm=nombre(c);return `<tr><td>${nm?esc(nm):'<span class="pill">Sin nombre</span>'}<div class="c">${esc(c)}</div></td><td class="n"><button type="button" class="btn sm" data-m="${esc(c)}">−</button> <input type="number" min="0" value="${C.items[c]}" data-e="${esc(c)}" aria-label="Unidades"> <button type="button" class="btn sm" data-p="${esc(c)}">+1</button></td></tr>`}).join("")||'<tr><td style="color:var(--muted);text-align:center;padding:20px">Todavía no escaneas nada.</td></tr>';
+  if(C.fin){const t=texto();$("#txtFin").value=t;$("#finInfo").textContent=`${b.n}${C.quien?" · "+C.quien:""}: ${n0(cods.length)} productos, ${n0(u)} unidades.`}}
+function flash(cls,t,s){const e=$("#last");e.className="last "+cls;e.innerHTML=`<div class="t">${t}</div><div class="s">${s||""}</div>`}
+
+/* --- contar --- */
+function qtyEsc(){const v=Math.round(+$("#q").value||1);$("#q").value=1;return v>0?v:1}
+function sumar(code,q){code=String(code||"").trim();if(!code||!C||C.fin)return;
+  const k=Object.keys(C.items).find(x=>clave(x)===clave(code))||code;
+  if(!(k in C.items)){C.items[k]=0;C.orden.push(k)}else{C.orden=C.orden.filter(x=>x!==k);C.orden.push(k)}
+  C.items[k]+=q;C.log.push({c:k,q});if(C.log.length>5000)C.log.splice(0,C.log.length-5000);save();
+  const nm=nombre(k);
+  if(L&&L.n&&!nm){beep(false);flash("bad",`Código ${esc(k)} no está en la lista`,`Lo cuento igual (${n0(C.items[k])}). Revisa si es de otro producto.`)}
+  else{beep(true);flash("ok",nm?esc(nm):`Código ${esc(k)}`,`<span class="big">${n0(C.items[k])}</span> contadas${q>1?` (+${q})`:""}`)}}
+$$(".bod").forEach(b=>b.onclick=()=>{ac();C={id:Date.now().toString(36)+Math.random().toString(36).slice(2,6),bodega:b.dataset.b,quien:$("#quien").value.trim(),inicio:Date.now(),items:{},orden:[],log:[],fin:false};save();flash("","Listo para contar","Abre la cámara y apunta al código de barras.")});
+$("#manual").addEventListener("keydown",e=>{if(e.key!=="Enter")return;e.preventDefault();ac();const v=e.target.value;e.target.value="";sumar(v,qtyEsc())});
+$$("[data-q]").forEach(b=>b.onclick=()=>{$("#q").value=b.dataset.q});
+$("#lista").addEventListener("click",e=>{const b=e.target.closest("button");if(!b||!C)return;
+  if(b.dataset.p){ac();sumar(b.dataset.p,1)}else if(b.dataset.m){const k=b.dataset.m;C.items[k]=Math.max(0,(C.items[k]||0)-1);save()}});
+$("#lista").addEventListener("change",e=>{const k=e.target.dataset.e;if(!k||!C)return;C.items[k]=Math.max(0,Math.round(+e.target.value||0));save()});
+$("#btnUndo").onclick=()=>{if(!C||!C.log.length)return toast("No hay nada que deshacer");const l=C.log.pop();C.items[l.c]=Math.max(0,(C.items[l.c]||0)-l.q);save();flash("","Deshecho",`${esc(nombre(l.c)||l.c)}: quedan ${n0(C.items[l.c])}`)};
+
+/* --- cámara --- */
+let CAM=null,DEC=null;
+function loadZX(){if(window.ZXing)return Promise.resolve();return new Promise((res,rej)=>{const s=document.createElement("script");s.src="zxing.min.js";s.onload=res;s.onerror=()=>rej(new Error("no se pudo cargar el lector"));document.head.appendChild(s)})}
+async function crearDec(){
+  if("BarcodeDetector" in window){try{const f=await BarcodeDetector.getSupportedFormats();const w=["ean_13","ean_8","upc_a","upc_e","code_128","code_39","itf"].filter(x=>f.includes(x));
+    if(w.length){const d=new BarcodeDetector({formats:w});return async src=>{const r=await d.detect(src);return r[0]?r[0].rawValue:null}}}catch(_){}}
+  await loadZX();const Z=window.ZXing,h=new Map(),F=Z.BarcodeFormat;
+  h.set(Z.DecodeHintType.POSSIBLE_FORMATS,[F.EAN_13,F.EAN_8,F.UPC_A,F.UPC_E,F.CODE_128,F.CODE_39,F.ITF]);h.set(Z.DecodeHintType.TRY_HARDER,true);
+  const r=new Z.MultiFormatReader();r.setHints(h);const cv=document.createElement("canvas"),cx=cv.getContext("2d",{willReadFrequently:true});
+  return async src=>{const w=src.videoWidth||src.width,hh=src.videoHeight||src.height;if(!w||!hh)return null;const k=Math.min(1,1280/w);cv.width=Math.round(w*k);cv.height=Math.round(hh*k);cx.drawImage(src,0,0,cv.width,cv.height);
+    try{return r.decode(new Z.BinaryBitmap(new Z.HybridBinarizer(new Z.HTMLCanvasElementLuminanceSource(cv)))).getText()}catch(_){return null}finally{try{r.reset()}catch(_){}}}}
+function getDec(){if(!DEC)DEC=crearDec().catch(e=>{DEC=null;throw e});return DEC}
+async function camOn(){ac();let st;
+  try{st=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:"environment"},width:{ideal:1280},height:{ideal:720}},audio:false})}
+  catch(e){toast("No se pudo abrir la cámara. Revisa que Chrome tenga permiso de cámara para esta página.");return}
+  let dec;try{dec=await getDec()}catch(e){st.getTracks().forEach(t=>t.stop());toast("No se pudo cargar el lector de códigos.");return}
+  const v=$("#vid");v.srcObject=st;$("#camWrap").style.display="block";$("#btnCam").classList.add("hide");try{await v.play()}catch(_){}
+  const track=st.getVideoTracks()[0];CAM={st,track,last:null,miss:0,busy:false,torch:false,t:null};
+  let caps={};try{caps=track.getCapabilities?track.getCapabilities():{}}catch(_){}$("#btnTorch").classList.toggle("hide",!caps.torch);
+  try{if(caps.focusMode&&caps.focusMode.includes("continuous"))await track.applyConstraints({advanced:[{focusMode:"continuous"}]})}catch(_){}
+  const loop=async()=>{if(!CAM)return;if(!CAM.busy&&v.readyState>=2){CAM.busy=true;
+      try{const code=await dec(v);if(code){if(code!==CAM.last){CAM.last=code;sumar(code,qtyEsc());const w=$("#camWrap");w.classList.add("hit");setTimeout(()=>w.classList.remove("hit"),400)}CAM.miss=0}else if(++CAM.miss>6)CAM.last=null}catch(_){}
+      if(CAM)CAM.busy=false}
+    if(CAM)CAM.t=setTimeout(loop,110)};loop()}
+function camOff(){if(!CAM)return;clearTimeout(CAM.t);try{CAM.st.getTracks().forEach(t=>t.stop())}catch(_){}CAM=null;$("#vid").srcObject=null;$("#camWrap").style.display="none";$("#btnCam").classList.remove("hide");$("#btnTorch").classList.remove("on")}
+$("#btnCam").onclick=camOn;$("#btnCamOff").onclick=camOff;
+$("#btnTorch").onclick=async()=>{if(!CAM)return;try{const on=!CAM.torch;await CAM.track.applyConstraints({advanced:[{torch:on}]});CAM.torch=on;$("#btnTorch").classList.toggle("on",on)}catch(_){toast("Este celular no deja prender la linterna aquí")}};
+document.addEventListener("visibilitychange",()=>{if(document.hidden)camOff()});
+
+/* --- terminar y enviar --- */
+function texto(){const f=new Date(C.inicio),p=n=>String(n).padStart(2,"0");
+  const fecha=`${f.getFullYear()}-${p(f.getMonth()+1)}-${p(f.getDate())}`,hora=`${p(f.getHours())}:${p(f.getMinutes())}`;
+  return ["CONTEO-M5 v1","id: "+C.id,"bodega: "+C.bodega,"quien: "+(C.quien||""),"fecha: "+fecha,"hora: "+hora,"inicio: "+C.inicio,
+    ...C.orden.filter(c=>C.items[c]>0).map(c=>c+"\t"+C.items[c]),"FIN"].join("\n")}
+$("#btnFin").onclick=async()=>{if(!Object.values(C.items).some(v=>v>0))return toast("Todavía no cuentas nada");if(!(await ask("¿Terminaste de contar? Podrás seguir contando después si te falta algo.","Terminar")))return;camOff();C.fin=true;save()};
+$("#btnVolver").onclick=()=>{C.fin=false;save()};
+$("#btnCopiar").onclick=async()=>{const t=texto();try{await navigator.clipboard.writeText(t);toast("Conteo copiado. Ahora pégalo en el inventario.")}catch(_){const a=$("#txtFin");a.focus();a.select();try{document.execCommand("copy");toast("Conteo copiado.")}catch(__){toast("Mantén presionado el texto de abajo y elige Copiar.")}}};
+$("#btnCompartir").onclick=async()=>{const t=texto();if(navigator.share){try{await navigator.share({title:"Conteo M5",text:t})}catch(_){}}else toast("Este navegador no deja compartir: usa Copiar conteo.")};
+$("#btnNuevo").onclick=async()=>{if(!(await ask("¿Ya pegaste este conteo en el inventario? Se borra de este celular.","Borrar")))return;C=null;try{localStorage.removeItem(K_C)}catch(_){}render()};
+
+/* --- lista de productos --- */
+$("#btnLista").onclick=()=>{$("#txtLista").value="";$("#dlgLista").showModal()};
+$("#dlgLista").addEventListener("close",()=>{if($("#dlgLista").returnValue!=="si")return;const t=$("#txtLista").value;
+  const ls=t.split(/\r?\n/);if(!/^LISTA-M5/.test((ls[0]||"").trim()))return toast("Eso no es la lista del inventario. Cópiala de nuevo desde el programa.");
+  const map={};let fecha="",n=0;ls.slice(1).forEach(l=>{if(l.startsWith("fecha:")){fecha=l.slice(6).trim();return}const [cods,nm]=l.split("\t");if(!nm)return;n++;cods.split(",").map(x=>x.trim()).filter(Boolean).forEach(c=>map[clave(c)]=nm.trim())});
+  if(!n)return toast("La lista venía vacía.");L={fecha,n,map};grabar(K_L,L);render();toast(`Lista guardada: ${n} productos`)});
+
+/* --- modo sin internet --- */
+if("serviceWorker" in navigator)navigator.serviceWorker.register("sw.js").catch(()=>{});
+render();if(C&&!C.fin)flash("","Conteo recuperado","Sigue escaneando donde quedaste.");
+</script>
+</body>
+</html>
