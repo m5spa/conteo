@@ -68,6 +68,11 @@ dialog::backdrop{background:rgba(0,0,0,.45)}
 .toast{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:10px;font-size:14px;opacity:0;transition:opacity .2s;pointer-events:none;z-index:50;max-width:92vw}
 .toast.on{opacity:1}
 .hide{display:none!important}
+.bod small{display:block;margin-top:6px;font-size:12.5px;font-weight:700;color:var(--bc)}
+.med{font-size:12px;margin-top:2px} .med.si{color:var(--ok)} .med.no{color:var(--muted)}
+.mgrid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.mgrid label{display:flex;flex-direction:column;gap:4px;font-size:13px;color:var(--muted)}
+.mgrid input{width:100%;font-size:18px}
 </style>
 </head>
 <body>
@@ -99,7 +104,7 @@ dialog::backdrop{background:rgba(0,0,0,.45)}
 
   <!-- Contando -->
   <section id="vRun" class="hide">
-    <div class="head" id="head"><b id="bodN"></b><button type="button" class="btn sm" id="btnFin">Terminar</button></div>
+    <div class="head" id="head"><button type="button" class="btn sm" id="btnBack">← Cambiar</button><b id="bodN"></b><button type="button" class="btn sm" id="btnFin">Terminar</button></div>
     <div id="camWrap"><video id="vid" playsinline muted></video><div id="guia"></div>
       <div class="camBar"><button type="button" class="btn sm" id="btnTorch">🔦 Linterna</button><button type="button" class="btn sm" id="btnCamOff">✕ Cerrar cámara</button></div></div>
     <button type="button" class="btn pri" id="btnCam" style="width:100%;font-size:17px">📷 Abrir cámara</button>
@@ -141,6 +146,17 @@ dialog::backdrop{background:rgba(0,0,0,.45)}
   <textarea id="txtLista" placeholder="LISTA-M5…"></textarea>
   <div class="row" style="justify-content:flex-end;margin-top:10px"><button class="btn" value="no">Cancelar</button><button class="btn pri" value="si" id="okLista">Guardar lista</button></div>
 </form></dialog>
+<dialog id="dlgMed"><form method="dialog">
+  <h2 id="medTit">Medidas y peso</h2>
+  <p class="help">Mide el producto <b>dentro de su caja de despacho</b>. Vale para todas las unidades de este código. Se pasa al inventario junto con el conteo.</p>
+  <div class="mgrid">
+    <label>Ancho (cm)<input type="number" inputmode="decimal" step="0.1" min="0" id="mA"></label>
+    <label>Alto (cm)<input type="number" inputmode="decimal" step="0.1" min="0" id="mH"></label>
+    <label>Largo (cm)<input type="number" inputmode="decimal" step="0.1" min="0" id="mP"></label>
+    <label>Peso con caja (kg)<input type="number" inputmode="decimal" step="0.001" min="0" id="mK"></label>
+  </div>
+  <div class="row" style="justify-content:flex-end;margin-top:12px"><button class="btn" value="no">Cancelar</button><button class="btn pri" value="si">Guardar medidas</button></div>
+</form></dialog>
 <dialog id="dlgAsk"><form method="dialog">
   <p id="askTxt"></p>
   <div class="row" style="justify-content:flex-end"><button class="btn" value="no">Cancelar</button><button class="btn pri" value="si" id="askOk">Confirmar</button></div>
@@ -153,7 +169,7 @@ const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)];
 const esc=s=>(s??"").toString().replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const n0=v=>new Intl.NumberFormat("es-CL").format(v||0);
 const BODS={bodega:{n:"Bodega",cls:"b-bod"},dev:{n:"Devoluciones",cls:"b-dev"}};
-const K_C="m5_conteo_v1",K_L="m5_lista_v1";
+const K_C="m5_conteo_v1",K_L="m5_lista_v1",K_P="m5_pausa_v1",K_M="m5_medidas_v1";
 // Los códigos se comparan sin ceros a la izquierda (EAN-13 vs UPC-A son el mismo código).
 const clave=c=>{c=String(c||"").trim();const d=c.replace(/\D/g,"");return d&&d===c.replace(/\s/g,"")?d.replace(/^0+/,""):c.toUpperCase()};
 function toast(t){const e=$("#toast");e.textContent=t;e.classList.add("on");clearTimeout(e._t);e._t=setTimeout(()=>e.classList.remove("on"),2600)}
@@ -165,6 +181,13 @@ let guardaOk=true;const grabar=(k,v)=>{try{localStorage.setItem(k,JSON.stringify
 let C=leer(K_C);            // {id,bodega,quien,inicio,items:{codigo:cant},orden:[codigo...],log:[{c,q}],fin:false}
 let L=leer(K_L)||null;      // {fecha,n,map:{clave:nombre}}
 function nombre(c){return L&&L.map?L.map[clave(c)]||null:null}
+/* Conteos en pausa (uno por bodega) y medidas por código (valen para todas las unidades iguales) */
+let P=leer(K_P)||{},M=leer(K_M)||{};
+const vacio=c=>!c||!Object.values(c.items||{}).some(v=>v>0);
+const unid=c=>Object.values(c.items||{}).reduce((s,v)=>s+(v>0?v:0),0);
+function medDe(c){const k=clave(c);if(M[k])return M[k];const t=L&&L.med&&L.med[k];if(!t)return null;const v=t.split("*").map(x=>x===""?null:+x);return{a:v[0],h:v[1],p:v[2],kg:v[3],lista:true}}
+const fx=x=>x==null||x===""||!isFinite(x)?"?":String(x).replace(".",",");
+function medTxt(c){const m=medDe(c);if(!m)return '<div class="med no">📏 Sin medidas</div>';return `<div class="med si">📏 ${fx(m.a)} × ${fx(m.h)} × ${fx(m.p)} cm · ${fx(m.kg)} kg${m.lista?"":" (nueva)"}</div>`}
 function save(){grabar(K_C,C);render()}
 
 /* --- conexión --- */
@@ -181,12 +204,13 @@ function beep(ok){try{ac();if(AC){const t=AC.currentTime;if(ok)tono(1760,t,.1,"s
 /* --- pantallas --- */
 function render(){const vista=!C?"ini":C.fin?"fin":"run";$("#vIni").classList.toggle("hide",vista!=="ini");$("#vRun").classList.toggle("hide",vista!=="run");$("#vFin").classList.toggle("hide",vista!=="fin");
   $("#listaInfo").innerHTML=L&&L.n?`✓ Lista cargada: <b>${n0(L.n)} productos</b> (del ${esc(L.fecha||"")}).`:"Todavía no cargas la lista de productos.";
+  $$(".bod").forEach(x=>{let sm=x.querySelector("small");const c=P[x.dataset.b];if(!vacio(c)){if(!sm){sm=document.createElement("small");x.appendChild(sm)}sm.textContent=`⏸ Conteo guardado (${n0(unid(c))} u.): tócalo para seguir`}else if(sm)sm.remove()});
   if(!C)return;
   const b=BODS[C.bodega];$("#head").className="head "+b.cls;$("#bodN").textContent="Contando: "+b.n+(C.quien?" · "+C.quien:"");
   const cods=C.orden.filter(c=>C.items[c]>0),u=cods.reduce((s,c)=>s+C.items[c],0),sinN=L?cods.filter(c=>!nombre(c)).length:0;
   $("#stat").innerHTML=`<b>${n0(cods.length)}</b> productos · <b>${n0(u)}</b> unidades${sinN?` · <span style="color:var(--bad)">${sinN} sin nombre en la lista</span>`:""}<br>${guardaOk?"✓ Guardado en este celular":'<span style="color:var(--bad)">⚠ No se pudo guardar en el celular: no cierres esta página.</span>'}`;
-  $("#lista").innerHTML=cods.slice().reverse().map(c=>{const nm=nombre(c);return `<tr><td>${nm?esc(nm):'<span class="pill">Sin nombre</span>'}<div class="c">${esc(c)}</div></td><td class="n"><button type="button" class="btn sm" data-m="${esc(c)}">−</button> <input type="number" min="0" value="${C.items[c]}" data-e="${esc(c)}" aria-label="Unidades"> <button type="button" class="btn sm" data-p="${esc(c)}">+1</button></td></tr>`}).join("")||'<tr><td style="color:var(--muted);text-align:center;padding:20px">Todavía no escaneas nada.</td></tr>';
-  if(C.fin){const t=texto();$("#txtFin").value=t;$("#finInfo").textContent=`${b.n}${C.quien?" · "+C.quien:""}: ${n0(cods.length)} productos, ${n0(u)} unidades.`}}
+  $("#lista").innerHTML=cods.slice().reverse().map(c=>{const nm=nombre(c);return `<tr><td>${nm?esc(nm):'<span class="pill">Sin nombre</span>'}<div class="c">${esc(c)}</div>${medTxt(c)}<button type="button" class="btn sm" data-med="${esc(c)}" style="margin-top:4px">📏 Medidas</button></td><td class="n"><button type="button" class="btn sm" data-m="${esc(c)}">−</button> <input type="number" min="0" value="${C.items[c]}" data-e="${esc(c)}" aria-label="Unidades"> <button type="button" class="btn sm" data-p="${esc(c)}">+1</button></td></tr>`}).join("")||'<tr><td style="color:var(--muted);text-align:center;padding:20px">Todavía no escaneas nada.</td></tr>';
+  if(C.fin){const t=texto();$("#txtFin").value=t;$("#finInfo").textContent=`${b.n}${C.quien?" · "+C.quien:""}: ${n0(cods.length)} productos, ${n0(u)} unidades.${Object.keys(M).length?` Incluye medidas de ${Object.keys(M).length} producto(s).`:""}`}}
 function flash(cls,t,s){const e=$("#last");e.className="last "+cls;e.innerHTML=`<div class="t">${t}</div><div class="s">${s||""}</div>`}
 
 /* --- contar --- */
@@ -197,8 +221,22 @@ function sumar(code,q){code=String(code||"").trim();if(!code||!C||C.fin)return;
   C.items[k]+=q;C.log.push({c:k,q});if(C.log.length>5000)C.log.splice(0,C.log.length-5000);save();
   const nm=nombre(k);
   if(L&&L.n&&!nm){beep(false);flash("bad",`Código ${esc(k)} no está en la lista`,`Lo cuento igual (${n0(C.items[k])}). Revisa si es de otro producto.`)}
-  else{beep(true);flash("ok",nm?esc(nm):`Código ${esc(k)}`,`<span class="big">${n0(C.items[k])}</span> contadas${q>1?` (+${q})`:""}`)}}
-$$(".bod").forEach(b=>b.onclick=()=>{ac();C={id:Date.now().toString(36)+Math.random().toString(36).slice(2,6),bodega:b.dataset.b,quien:$("#quien").value.trim(),inicio:Date.now(),items:{},orden:[],log:[],fin:false};save();flash("","Listo para contar","Abre la cámara y apunta al código de barras.")});
+  else{beep(true);flash("ok",nm?esc(nm):`Código ${esc(k)}`,`<span class="big">${n0(C.items[k])}</span> contadas${q>1?` (+${q})`:""}`)}
+  const e=$("#last");e.insertAdjacentHTML("beforeend",`${medTxt(k)}<button type="button" class="btn sm" data-med="${esc(k)}" style="margin-top:6px">📏 Medidas y peso</button>`)}
+$$(".bod").forEach(b=>b.onclick=()=>{ac();const pz=P[b.dataset.b];delete P[b.dataset.b];grabar(K_P,P);
+  if(!vacio(pz)){C=pz;C.fin=false;save();flash("","Sigues con el conteo de "+BODS[C.bodega].n,`Llevabas ${n0(unid(C))} unidades. Sigue escaneando.`);return}
+  C={id:Date.now().toString(36)+Math.random().toString(36).slice(2,6),bodega:b.dataset.b,quien:$("#quien").value.trim(),inicio:Date.now(),items:{},orden:[],log:[],fin:false};save();flash("","Listo para contar","Abre la cámara y apunta al código de barras.")});
+$("#btnBack").onclick=()=>{if(!C)return;camOff();const n=BODS[C.bodega].n;
+  if(!vacio(C)){P[C.bodega]=C;grabar(K_P,P);toast(`El conteo de ${n} quedó guardado. Toca ${n} para seguirlo.`)}
+  C=null;try{localStorage.removeItem(K_C)}catch(_){}render()};
+let medC=null;
+function medAbrir(c){medC=c;const m=medDe(c)||{};$("#medTit").textContent=nombre(c)||("Código "+c);
+  [["mA","a"],["mH","h"],["mP","p"],["mK","kg"]].forEach(([id,k])=>{$("#"+id).value=m[k]!=null&&isFinite(m[k])?m[k]:""});camOff();$("#dlgMed").showModal();setTimeout(()=>$("#mA").focus(),60)}
+$("#dlgMed").addEventListener("close",()=>{const c=medC;medC=null;if($("#dlgMed").returnValue!=="si"||!c)return;
+  const v=id=>{const x=$("#"+id).value.trim().replace(",",".");return x===""?null:+x};const m={a:v("mA"),h:v("mH"),p:v("mP"),kg:v("mK")};
+  if(Object.values(m).every(x=>x==null)){delete M[clave(c)]}else M[clave(c)]=m;grabar(K_M,M);render();toast("Medidas guardadas para todas las unidades de este producto");
+  if(C&&!C.fin){const e=$("#last");e.className="last ok";e.innerHTML=`<div class="t">${esc(nombre(c)||"Código "+c)}</div>${medTxt(c)}`}});
+document.addEventListener("click",e=>{const b=e.target.closest("[data-med]");if(b){e.stopPropagation();medAbrir(b.dataset.med)}},true);
 $("#manual").addEventListener("keydown",e=>{if(e.key!=="Enter")return;e.preventDefault();ac();const v=e.target.value;e.target.value="";sumar(v,qtyEsc())});
 $$("[data-q]").forEach(b=>b.onclick=()=>{$("#q").value=b.dataset.q});
 $("#lista").addEventListener("click",e=>{const b=e.target.closest("button");if(!b||!C)return;
@@ -239,19 +277,20 @@ document.addEventListener("visibilitychange",()=>{if(document.hidden)camOff()});
 function texto(){const f=new Date(C.inicio),p=n=>String(n).padStart(2,"0");
   const fecha=`${f.getFullYear()}-${p(f.getMonth()+1)}-${p(f.getDate())}`,hora=`${p(f.getHours())}:${p(f.getMinutes())}`;
   return ["CONTEO-M5 v1","id: "+C.id,"bodega: "+C.bodega,"quien: "+(C.quien||""),"fecha: "+fecha,"hora: "+hora,"inicio: "+C.inicio,
-    ...C.orden.filter(c=>C.items[c]>0).map(c=>c+"\t"+C.items[c]),"FIN"].join("\n")}
+    ...C.orden.filter(c=>C.items[c]>0).map(c=>c+"\t"+C.items[c]),
+    ...Object.entries(M).map(([k,m])=>"med: "+k+"\t"+[m.a,m.h,m.p,m.kg].map(x=>x==null?"-":x).join("\t")),"FIN"].join("\n")}
 $("#btnFin").onclick=async()=>{if(!Object.values(C.items).some(v=>v>0))return toast("Todavía no cuentas nada");if(!(await ask("¿Terminaste de contar? Podrás seguir contando después si te falta algo.","Terminar")))return;camOff();C.fin=true;save()};
 $("#btnVolver").onclick=()=>{C.fin=false;save()};
 $("#btnCopiar").onclick=async()=>{const t=texto();try{await navigator.clipboard.writeText(t);toast("Conteo copiado. Ahora pégalo en el inventario.")}catch(_){const a=$("#txtFin");a.focus();a.select();try{document.execCommand("copy");toast("Conteo copiado.")}catch(__){toast("Mantén presionado el texto de abajo y elige Copiar.")}}};
 $("#btnCompartir").onclick=async()=>{const t=texto();if(navigator.share){try{await navigator.share({title:"Conteo M5",text:t})}catch(_){}}else toast("Este navegador no deja compartir: usa Copiar conteo.")};
-$("#btnNuevo").onclick=async()=>{if(!(await ask("¿Ya pegaste este conteo en el inventario? Se borra de este celular.","Borrar")))return;C=null;try{localStorage.removeItem(K_C)}catch(_){}render()};
+$("#btnNuevo").onclick=async()=>{if(!(await ask("¿Ya pegaste este conteo en el inventario? Se borra de este celular.","Borrar")))return;C=null;M={};try{localStorage.removeItem(K_C);localStorage.removeItem(K_M)}catch(_){}render()};
 
 /* --- lista de productos --- */
 $("#btnLista").onclick=()=>{$("#txtLista").value="";$("#dlgLista").showModal()};
 $("#dlgLista").addEventListener("close",()=>{if($("#dlgLista").returnValue!=="si")return;const t=$("#txtLista").value;
   const ls=t.split(/\r?\n/);if(!/^LISTA-M5/.test((ls[0]||"").trim()))return toast("Eso no es la lista del inventario. Cópiala de nuevo desde el programa.");
-  const map={};let fecha="",n=0;ls.slice(1).forEach(l=>{if(l.startsWith("fecha:")){fecha=l.slice(6).trim();return}const [cods,nm]=l.split("\t");if(!nm)return;n++;cods.split(",").map(x=>x.trim()).filter(Boolean).forEach(c=>map[clave(c)]=nm.trim())});
-  if(!n)return toast("La lista venía vacía.");L={fecha,n,map};grabar(K_L,L);render();toast(`Lista guardada: ${n} productos`)});
+  const map={},med={};let fecha="",n=0;ls.slice(1).forEach(l=>{if(l.startsWith("fecha:")){fecha=l.slice(6).trim();return}const [cods,nm,md]=l.split("\t");if(!nm)return;n++;cods.split(",").map(x=>x.trim()).filter(Boolean).forEach(c=>{map[clave(c)]=nm.trim();if(md&&md.trim())med[clave(c)]=md.trim()})});
+  if(!n)return toast("La lista venía vacía.");L={fecha,n,map,med};grabar(K_L,L);render();toast(`Lista guardada: ${n} productos`)});
 
 /* --- modo sin internet --- */
 if("serviceWorker" in navigator)navigator.serviceWorker.register("sw.js").catch(()=>{});
