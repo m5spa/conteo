@@ -68,6 +68,8 @@ dialog::backdrop{background:rgba(0,0,0,.45)}
 .toast{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:10px;font-size:14px;opacity:0;transition:opacity .2s;pointer-events:none;z-index:50;max-width:92vw}
 .toast.on{opacity:1}
 .hide{display:none!important}
+#nomSug div{padding:9px 10px;border:1px solid var(--line);border-radius:8px;margin-bottom:6px;cursor:pointer}
+#nomSug div b{display:block;font-size:15px} #nomSug div span{font-size:12px;color:var(--muted);font-family:ui-monospace,Consolas,monospace}
 .bod small{display:block;margin-top:6px;font-size:12.5px;font-weight:700;color:var(--bc)}
 .med{font-size:12px;margin-top:2px} .med.si{color:var(--ok)} .med.no{color:var(--muted)}
 .mgrid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
@@ -148,8 +150,10 @@ dialog::backdrop{background:rgba(0,0,0,.45)}
 </form></dialog>
 <dialog id="dlgNom"><form method="dialog">
   <h2>Producto que no está en el inventario</h2>
-  <p class="help">Código <b id="nomCod"></b>. Escribe qué producto es (marca, modelo, color). Se cuenta igual y el nombre se pasa al inventario con el conteo, para que lo crees allá.</p>
-  <input type="text" id="nomTxt" placeholder="Ej: Audífonos JBL Tune 520 negro" style="width:100%;font-size:17px" autocomplete="off">
+  <p class="help">Código <b id="nomCod"></b>. Escribe qué producto es. Si ya lo tienes en el inventario con otro código, <b>elígelo de la lista</b>: se cuenta en ese producto y el código nuevo se le agrega. Si es nuevo, escribe el nombre y la marca y presiona “Guardar nombre”.</p>
+  <input type="text" id="nomTxt" placeholder="Escribe para buscar en tus productos o el nombre nuevo" style="width:100%;font-size:17px" autocomplete="off">
+  <input type="text" id="nomMarca" placeholder="Marca (si es nuevo)" style="width:100%;font-size:17px;margin-top:8px" autocomplete="off">
+  <div id="nomSug" style="max-height:34vh;overflow:auto;margin-top:6px"></div>
   <div class="row" style="justify-content:flex-end;margin-top:12px"><button class="btn" value="no">Ahora no</button><button class="btn pri" value="si">Guardar nombre</button></div>
 </form></dialog>
 <dialog id="dlgMed"><form method="dialog">
@@ -187,7 +191,8 @@ let guardaOk=true;const grabar=(k,v)=>{try{localStorage.setItem(k,JSON.stringify
 let C=leer(K_C);            // {id,bodega,quien,inicio,items:{codigo:cant},orden:[codigo...],log:[{c,q}],fin:false}
 let L=leer(K_L)||null;      // {fecha,n,map:{clave:nombre}}
 function enLista(c){return L&&L.map?L.map[clave(c)]||null:null}
-let N=leer(K_N)||{};            // nombres que escribes en la bodega para códigos que no están en el inventario
+let N=leer(K_N)||{},NB=leer("m5_marcas_v1")||{};
+let A=leer("m5_alias_v1")||{};  // código nuevo → código del producto que ya existe en el inventario            // nombres que escribes en la bodega para códigos que no están en el inventario
 function nombre(c){return enLista(c)||N[clave(c)]||null}
 /* Conteos en pausa (uno por bodega) y medidas por código (valen para todas las unidades iguales) */
 let P=leer(K_P)||{},M=leer(K_M)||{};
@@ -217,13 +222,13 @@ function render(){const vista=!C?"ini":C.fin?"fin":"run";$("#vIni").classList.to
   const b=BODS[C.bodega];$("#head").className="head "+b.cls;$("#bodN").textContent="Contando: "+b.n+(C.quien?" · "+C.quien:"");
   const cods=C.orden.filter(c=>C.items[c]>0),u=cods.reduce((s,c)=>s+C.items[c],0),sinN=L?cods.filter(c=>!nombre(c)).length:0;
   $("#stat").innerHTML=`<b>${n0(cods.length)}</b> productos · <b>${n0(u)}</b> unidades${sinN?` · <span style="color:var(--bad)">${sinN} sin nombre en la lista</span>`:""}<br>${guardaOk?"✓ Guardado en este celular":'<span style="color:var(--bad)">⚠ No se pudo guardar en el celular: no cierres esta página.</span>'}`;
-  $("#lista").innerHTML=cods.slice().reverse().map(c=>{const nm=nombre(c);return `<tr><td>${enLista(c)?esc(nm):nm?`${esc(nm)} <span class="pill" style="background:var(--dev-soft);color:var(--dev)">Nuevo</span> <button type="button" class="btn sm" data-nom="${esc(c)}" style="min-height:28px;padding:2px 8px">✎</button>`:`<button type="button" class="btn sm" data-nom="${esc(c)}" style="min-height:30px;padding:2px 10px"><span class="pill">Sin nombre</span> Escribir nombre</button>`}<div class="c">${esc(c)}</div>${medTxt(c)}<button type="button" class="btn sm" data-med="${esc(c)}" style="margin-top:4px">📏 Medidas</button></td><td class="n"><button type="button" class="btn sm" data-m="${esc(c)}">−</button> <input type="number" min="0" value="${C.items[c]}" data-e="${esc(c)}" aria-label="Unidades"> <button type="button" class="btn sm" data-p="${esc(c)}">+1</button></td></tr>`}).join("")||'<tr><td style="color:var(--muted);text-align:center;padding:20px">Todavía no escaneas nada.</td></tr>';
+  $("#lista").innerHTML=cods.slice().reverse().map(c=>{const nm=nombre(c);return `<tr><td>${enLista(c)?esc(nm):nm?`${esc(nm)}${NB[clave(c)]?` · <span style="color:var(--muted)">${esc(NB[clave(c)])}</span>`:""} <span class="pill" style="background:var(--dev-soft);color:var(--dev)">Nuevo</span> <button type="button" class="btn sm" data-nom="${esc(c)}" style="min-height:28px;padding:2px 8px">✎</button>`:`<button type="button" class="btn sm" data-nom="${esc(c)}" style="min-height:30px;padding:2px 10px"><span class="pill">Sin nombre</span> Escribir nombre</button>`}<div class="c">${esc(c)}</div>${medTxt(c)}<button type="button" class="btn sm" data-med="${esc(c)}" style="margin-top:4px">📏 Medidas</button></td><td class="n"><button type="button" class="btn sm" data-m="${esc(c)}">−</button> <input type="number" min="0" value="${C.items[c]}" data-e="${esc(c)}" aria-label="Unidades"> <button type="button" class="btn sm" data-p="${esc(c)}">+1</button></td></tr>`}).join("")||'<tr><td style="color:var(--muted);text-align:center;padding:20px">Todavía no escaneas nada.</td></tr>';
   if(C.fin){const t=texto();$("#txtFin").value=t;$("#finInfo").textContent=`${b.n}${C.quien?" · "+C.quien:""}: ${n0(cods.length)} productos, ${n0(u)} unidades.${Object.keys(M).length?` Incluye medidas de ${Object.keys(M).length} producto(s).`:""}`}}
 function flash(cls,t,s){const e=$("#last");e.className="last "+cls;e.innerHTML=`<div class="t">${t}</div><div class="s">${s||""}</div>`}
 
 /* --- contar --- */
 function qtyEsc(){const v=Math.round(+$("#q").value||1);$("#q").value=1;return v>0?v:1}
-function sumar(code,q){code=String(code||"").trim();if(!code||!C||C.fin||$("#dlgNom").open||$("#dlgMed").open)return;
+function sumar(code,q){code=String(code||"").trim();if(!code||!C||C.fin||$("#dlgNom").open||$("#dlgMed").open)return;if(A[clave(code)])code=A[clave(code)];
   const k=Object.keys(C.items).find(x=>clave(x)===clave(code))||code;
   if(!(k in C.items)){C.items[k]=0;C.orden.push(k)}else{C.orden=C.orden.filter(x=>x!==k);C.orden.push(k)}
   C.items[k]+=q;C.log.push({c:k,q});if(C.log.length>5000)C.log.splice(0,C.log.length-5000);save();
@@ -233,9 +238,21 @@ function sumar(code,q){code=String(code||"").trim();if(!code||!C||C.fin||$("#dlg
   else{beep(true);flash("ok",nm?esc(nm):`Código ${esc(k)}`,`<span class="big">${n0(C.items[k])}</span> contadas${q>1?` (+${q})`:""}`)}
   const e=$("#last");e.insertAdjacentHTML("beforeend",`${medTxt(k)}<button type="button" class="btn sm" data-med="${esc(k)}" style="margin-top:6px">📏 Medidas y peso</button>`)}
 let nomC=null;
-function nomAbrir(c){nomC=c;$("#nomCod").textContent=c;$("#nomTxt").value=N[clave(c)]||"";$("#dlgNom").showModal();setTimeout(()=>$("#nomTxt").focus(),60)}
+function nomAbrir(c){nomC=c;$("#nomCod").textContent=c;$("#nomTxt").value=N[clave(c)]||"";$("#nomMarca").value=NB[clave(c)]||"";nomSug();$("#dlgNom").showModal();setTimeout(()=>$("#nomTxt").focus(),60)}
+const nrm=s=>(s||"").toString().toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"");
+function nomSug(){const q=nrm($("#nomTxt").value.trim()),box=$("#nomSug");const ps=(L&&L.prods)||[];
+  if(!ps.length){box.innerHTML='<p class="help">Para buscar en tus productos, carga la lista de productos (pantalla de inicio).</p>';return}
+  const m=(q?ps.filter(p=>q.split(/\s+/).every(t=>nrm(p.n+" "+p.cs).includes(t))):ps).slice(0,40);
+  box.innerHTML=m.map(p=>`<div data-al="${esc(p.c)}"><b>${esc(p.n)}</b><span>${esc(p.c)}</span></div>`).join("")||'<p class="help">Ningún producto coincide: es un producto nuevo. Presiona “Guardar nombre”.</p>'}
+$("#nomTxt").addEventListener("input",nomSug);
+$("#nomSug").addEventListener("click",e=>{const d=e.target.closest("[data-al]");if(!d||!nomC)return;const c=nomC,prim=d.dataset.al;
+  A[clave(c)]=prim;grabar("m5_alias_v1",A);delete N[clave(c)];grabar(K_N,N);
+  if(C&&C.items[c]!=null){const q=C.items[c];delete C.items[c];const k=Object.keys(C.items).find(x=>clave(x)===clave(prim))||prim;if(!(k in C.items)){C.items[k]=0}C.items[k]+=q;
+    C.orden=C.orden.filter(x=>x!==c&&x!==k);C.orden.push(k);C.log.forEach(l=>{if(l.c===c)l.c=k});save()}
+  nomC=null;$("#dlgNom").close("no");beep(true);flash("ok",esc(nombre(prim)||prim),`El código ${esc(c)} quedó como parte de este producto. Se le agrega en el inventario al pegar el conteo.`)});
 $("#dlgNom").addEventListener("close",()=>{const c=nomC;nomC=null;if($("#dlgNom").returnValue!=="si"||!c)return;const v=$("#nomTxt").value.trim().replace(/[\t\r\n]+/g," ");
-  if(v)N[clave(c)]=v;else delete N[clave(c)];grabar(K_N,N);render();if(v){toast("Nombre guardado");flash("ok",esc(v),"Producto nuevo: se pasa al inventario con el conteo.")}});
+  if(v)N[clave(c)]=v;else delete N[clave(c)];grabar(K_N,N);const mb=$("#nomMarca").value.trim().replace(/[\t\r\n]+/g," ");if(v&&mb)NB[clave(c)]=mb;else delete NB[clave(c)];grabar("m5_marcas_v1",NB);
+  render();if(v){toast("Nombre guardado");flash("ok",esc(v)+(mb?" · "+esc(mb):""),"Producto nuevo: se pasa al inventario con el conteo.")}});
 document.addEventListener("click",e=>{const b=e.target.closest("[data-nom]");if(b){e.stopPropagation();nomAbrir(b.dataset.nom)}},true);
 $$(".bod").forEach(b=>b.onclick=()=>{ac();const pz=P[b.dataset.b];delete P[b.dataset.b];grabar(K_P,P);
   if(!vacio(pz)){C=pz;C.fin=false;save();flash("","Sigues con el conteo de "+BODS[C.bodega].n,`Llevabas ${n0(unid(C))} unidades. Sigue escaneando.`);return}
@@ -293,19 +310,20 @@ function texto(){const f=new Date(C.inicio),p=n=>String(n).padStart(2,"0");
   return ["CONTEO-M5 v1","id: "+C.id,"bodega: "+C.bodega,"quien: "+(C.quien||""),"fecha: "+fecha,"hora: "+hora,"inicio: "+C.inicio,
     ...C.orden.filter(c=>C.items[c]>0).map(c=>c+"\t"+C.items[c]),
     ...Object.entries(M).map(([k,m])=>"med: "+k+"\t"+[m.a,m.h,m.p,m.kg].map(x=>x==null?"-":x).join("\t")),
-    ...C.orden.filter(c=>C.items[c]>0&&!enLista(c)&&N[clave(c)]).map(c=>"nom: "+c+"\t"+N[clave(c)]),"FIN"].join("\n")}
+    ...C.orden.filter(c=>C.items[c]>0&&!enLista(c)&&N[clave(c)]).map(c=>"nom: "+c+"\t"+N[clave(c)]+(NB[clave(c)]?"\t"+NB[clave(c)]:"")),
+    ...Object.entries(A).map(([k,p])=>"alias: "+k+"\t"+p),"FIN"].join("\n")}
 $("#btnFin").onclick=async()=>{if(!Object.values(C.items).some(v=>v>0))return toast("Todavía no cuentas nada");if(!(await ask("¿Terminaste de contar? Podrás seguir contando después si te falta algo.","Terminar")))return;camOff();C.fin=true;save()};
 $("#btnVolver").onclick=()=>{C.fin=false;save()};
 $("#btnCopiar").onclick=async()=>{const t=texto();try{await navigator.clipboard.writeText(t);toast("Conteo copiado. Ahora pégalo en el inventario.")}catch(_){const a=$("#txtFin");a.focus();a.select();try{document.execCommand("copy");toast("Conteo copiado.")}catch(__){toast("Mantén presionado el texto de abajo y elige Copiar.")}}};
 $("#btnCompartir").onclick=async()=>{const t=texto();if(navigator.share){try{await navigator.share({title:"Conteo M5",text:t})}catch(_){}}else toast("Este navegador no deja compartir: usa Copiar conteo.")};
-$("#btnNuevo").onclick=async()=>{if(!(await ask("¿Ya pegaste este conteo en el inventario? Se borra de este celular.","Borrar")))return;C=null;M={};N={};try{localStorage.removeItem(K_C);localStorage.removeItem(K_M);localStorage.removeItem(K_N)}catch(_){}render()};
+$("#btnNuevo").onclick=async()=>{if(!(await ask("¿Ya pegaste este conteo en el inventario? Se borra de este celular.","Borrar")))return;C=null;M={};N={};NB={};A={};try{localStorage.removeItem("m5_alias_v1");localStorage.removeItem("m5_marcas_v1");localStorage.removeItem(K_C);localStorage.removeItem(K_M);localStorage.removeItem(K_N)}catch(_){}render()};
 
 /* --- lista de productos --- */
 $("#btnLista").onclick=()=>{$("#txtLista").value="";$("#dlgLista").showModal()};
 $("#dlgLista").addEventListener("close",()=>{if($("#dlgLista").returnValue!=="si")return;const t=$("#txtLista").value;
   const ls=t.split(/\r?\n/);if(!/^LISTA-M5/.test((ls[0]||"").trim()))return toast("Eso no es la lista del inventario. Cópiala de nuevo desde el programa.");
-  const map={},med={};let fecha="",n=0;ls.slice(1).forEach(l=>{if(l.startsWith("fecha:")){fecha=l.slice(6).trim();return}const [cods,nm,md]=l.split("\t");if(!nm)return;n++;cods.split(",").map(x=>x.trim()).filter(Boolean).forEach(c=>{map[clave(c)]=nm.trim();if(md&&md.trim())med[clave(c)]=md.trim()})});
-  if(!n)return toast("La lista venía vacía.");L={fecha,n,map,med};grabar(K_L,L);render();toast(`Lista guardada: ${n} productos`)});
+  const map={},med={},prods=[];let fecha="",n=0;ls.slice(1).forEach(l=>{if(l.startsWith("fecha:")){fecha=l.slice(6).trim();return}const [cods,nm,md]=l.split("\t");if(!nm)return;n++;const c0=cods.split(",").map(x=>x.trim()).filter(Boolean)[0];if(c0)prods.push({c:c0,n:nm.trim(),cs:cods});cods.split(",").map(x=>x.trim()).filter(Boolean).forEach(c=>{map[clave(c)]=nm.trim();if(md&&md.trim())med[clave(c)]=md.trim()})});
+  if(!n)return toast("La lista venía vacía.");L={fecha,n,map,med,prods};grabar(K_L,L);render();toast(`Lista guardada: ${n} productos`)});
 
 /* --- modo sin internet --- */
 if("serviceWorker" in navigator)navigator.serviceWorker.register("sw.js").catch(()=>{});
