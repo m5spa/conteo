@@ -37,6 +37,7 @@ h2{font-size:16px;margin:0 0 8px}
 .bod{border:2px solid var(--bc);background:var(--bs);border-radius:12px;padding:14px;text-align:left;cursor:pointer}
 .bod b{display:block;font-size:17px;color:var(--bc)} .bod span{font-size:12.5px;color:var(--muted)}
 .b-bod{--bc:var(--acc);--bs:var(--acc-soft)} .b-dev{--bc:var(--dev);--bs:var(--dev-soft)}
+.b-mer{--bc:var(--bad);--bs:var(--bad-soft);grid-column:1/-1}
 .head{border:2px solid var(--bc);background:var(--bs);border-radius:12px;padding:10px 14px;margin-bottom:12px;display:flex;align-items:center;gap:8px}
 .head b{color:var(--bc);font-size:17px;flex:1}
 input[type=text],input[type=number],textarea{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px 12px;min-width:0}
@@ -88,6 +89,7 @@ dialog::backdrop{background:rgba(0,0,0,.45)}
       <div class="bods">
         <button type="button" class="bod b-bod" data-b="bodega"><b>Bodega</b><span>Lo que se vende en ML, Paris y Walmart</span></button>
         <button type="button" class="bod b-dev" data-b="dev"><b>Devoluciones</b><span>Caja abierta o pérdida</span></button>
+        <button type="button" class="bod b-mer" data-b="merma"><b>Mermas</b><span>Dañados o descartados: no se venden ni como nuevos ni como caja abierta</span></button>
       </div>
       <label class="help" for="quien">¿Quién cuenta? (opcional)</label>
       <input type="text" id="quien" placeholder="Ej: Juan" style="width:100%">
@@ -178,7 +180,7 @@ dialog::backdrop{background:rgba(0,0,0,.45)}
 const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)];
 const esc=s=>(s??"").toString().replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const n0=v=>new Intl.NumberFormat("es-CL").format(v||0);
-const BODS={bodega:{n:"Bodega",cls:"b-bod"},dev:{n:"Devoluciones",cls:"b-dev"}};
+const BODS={bodega:{n:"Bodega",cls:"b-bod"},dev:{n:"Devoluciones",cls:"b-dev"},merma:{n:"Mermas",cls:"b-mer"}};
 const K_C="m5_conteo_v1",K_L="m5_lista_v1",K_P="m5_pausa_v1",K_M="m5_medidas_v1",K_N="m5_nombres_v1";
 // Los códigos se comparan sin ceros a la izquierda (EAN-13 vs UPC-A son el mismo código).
 const clave=c=>{c=String(c||"").trim();const d=c.replace(/\D/g,"");return d&&d===c.replace(/\s/g,"")?d.replace(/^0+/,""):c.toUpperCase()};
