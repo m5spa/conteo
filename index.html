@@ -158,6 +158,12 @@ dialog::backdrop{background:rgba(0,0,0,.45)}
   <div id="nomSug" style="max-height:34vh;overflow:auto;margin-top:6px"></div>
   <div class="row" style="justify-content:flex-end;margin-top:12px"><button class="btn" value="no">Ahora no</button><button class="btn pri" value="si">Guardar nombre</button></div>
 </form></dialog>
+<dialog id="dlgCod"><form method="dialog">
+  <h2>La cámara vio varios códigos</h2>
+  <p class="help">Ninguno está en tu inventario. Elige el código del producto (normalmente el EAN de 13 números; el de “S/N” es el número de serie y no sirve). Después podrás decir a qué producto pertenece.</p>
+  <div id="codLst"></div>
+  <div class="row" style="justify-content:flex-end;margin-top:10px"><button class="btn" value="no">Ninguno</button></div>
+</form></dialog>
 <dialog id="dlgMed"><form method="dialog">
   <h2 id="medTit">Medidas y peso</h2>
   <p class="help">Mide el producto <b>dentro de su caja de despacho</b>. Vale para todas las unidades de este código. Se pasa al inventario junto con el conteo.</p>
@@ -282,23 +288,38 @@ let CAM=null,DEC=null;
 function loadZX(){if(window.ZXing)return Promise.resolve();return new Promise((res,rej)=>{const s=document.createElement("script");s.src="zxing.min.js";s.onload=res;s.onerror=()=>rej(new Error("no se pudo cargar el lector"));document.head.appendChild(s)})}
 async function crearDec(){
   if("BarcodeDetector" in window){try{const f=await BarcodeDetector.getSupportedFormats();const w=["ean_13","ean_8","upc_a","upc_e","code_128","code_39","itf"].filter(x=>f.includes(x));
-    if(w.length){const d=new BarcodeDetector({formats:w});return async src=>{const r=await d.detect(src);return r[0]?r[0].rawValue:null}}}catch(_){}}
+    if(w.length){const d=new BarcodeDetector({formats:w});return async src=>{const r=await d.detect(src);return r.map(x=>x.rawValue).filter(Boolean)}}}catch(_){}}
   await loadZX();const Z=window.ZXing,h=new Map(),F=Z.BarcodeFormat;
   h.set(Z.DecodeHintType.POSSIBLE_FORMATS,[F.EAN_13,F.EAN_8,F.UPC_A,F.UPC_E,F.CODE_128,F.CODE_39,F.ITF]);h.set(Z.DecodeHintType.TRY_HARDER,true);
   const r=new Z.MultiFormatReader();r.setHints(h);const cv=document.createElement("canvas"),cx=cv.getContext("2d",{willReadFrequently:true});
-  return async src=>{const w=src.videoWidth||src.width,hh=src.videoHeight||src.height;if(!w||!hh)return null;const k=Math.min(1,1280/w);cv.width=Math.round(w*k);cv.height=Math.round(hh*k);cx.drawImage(src,0,0,cv.width,cv.height);
-    try{return r.decode(new Z.BinaryBitmap(new Z.HybridBinarizer(new Z.HTMLCanvasElementLuminanceSource(cv)))).getText()}catch(_){return null}finally{try{r.reset()}catch(_){}}}}
+  return async src=>{const w=src.videoWidth||src.width,hh=src.videoHeight||src.height;if(!w||!hh)return [];const k=Math.min(1,1280/w);cv.width=Math.round(w*k);cv.height=Math.round(hh*k);cx.drawImage(src,0,0,cv.width,cv.height);
+    try{return [r.decode(new Z.BinaryBitmap(new Z.HybridBinarizer(new Z.HTMLCanvasElementLuminanceSource(cv)))).getText()]}catch(_){return []}finally{try{r.reset()}catch(_){}}}}
 function getDec(){if(!DEC)DEC=crearDec().catch(e=>{DEC=null;throw e});return DEC}
+/* Varios códigos en la caja (EAN, UPC, serie): cuenta el que ya está en el inventario; si ninguno está, deja elegir. */
+function conocido(c){const k=clave(c);return !(L&&L.n)||!!(enLista(c)||N[k]||A[k]||(C&&Object.keys(C.items).some(x=>clave(x)===k)))}
+function golpe(){const w=$("#camWrap");w.classList.add("hit");setTimeout(()=>w.classList.remove("hit"),400)}
+function hallar(cs){if(!CAM||!C||C.fin)return;cs=Array.isArray(cs)?cs:(cs?[cs]:[]);
+  if(!cs.length){CAM.cand=null;if(++CAM.miss>6){CAM.last=null;CAM.pend=null;CAM.ign=null}return}
+  CAM.miss=0;const kn=cs.find(conocido);
+  if(kn){CAM.pend=null;if(kn===CAM.last)return;if(CAM.cand&&CAM.cand.c===kn)CAM.cand.n++;else CAM.cand={c:kn,n:1};const ya=Date.now();if(CAM.cand.n>=3&&ya-CAM.t0>1200){CAM.last=kn;CAM.t0=ya;CAM.cand=null;sumar(kn,qtyEsc());golpe()}return}
+  if(cs.includes(CAM.last)||(CAM.ign&&cs.every(c=>CAM.ign.has(c))))return;
+  const p=CAM.pend||(CAM.pend={s:new Set(),n:0});cs.forEach(c=>p.s.add(c));if(++p.n<4)return;
+  CAM.pend=null;const lst=[...p.s];
+  if(lst.length===1){CAM.last=lst[0];sumar(lst[0],qtyEsc());golpe()}else codAbrir(lst)}
+let codLst=[];
+function codAbrir(l){codLst=l;beep(false);$("#codLst").innerHTML=l.map(c=>`<button type="button" class="btn" data-cod="${esc(c)}" style="display:block;width:100%;margin-bottom:6px;font-family:ui-monospace,Consolas,monospace;font-size:17px">${esc(c)}</button>`).join("");$("#dlgCod").showModal()}
+$("#codLst").addEventListener("click",e=>{const b=e.target.closest("[data-cod]");if(!b)return;const c=b.dataset.cod;$("#dlgCod").close("si");if(CAM)CAM.last=c;sumar(c,qtyEsc())});
+$("#dlgCod").addEventListener("close",()=>{if($("#dlgCod").returnValue!=="si"&&CAM)CAM.ign=new Set(codLst)});
 async function camOn(){ac();let st;
   try{st=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:"environment"},width:{ideal:1280},height:{ideal:720}},audio:false})}
   catch(e){toast("No se pudo abrir la cámara. Revisa que Chrome tenga permiso de cámara para esta página.");return}
   let dec;try{dec=await getDec()}catch(e){st.getTracks().forEach(t=>t.stop());toast("No se pudo cargar el lector de códigos.");return}
   const v=$("#vid");v.srcObject=st;$("#camWrap").style.display="block";$("#btnCam").classList.add("hide");try{await v.play()}catch(_){}
-  const track=st.getVideoTracks()[0];CAM={st,track,last:null,miss:0,busy:false,torch:false,t:null};
+  const track=st.getVideoTracks()[0];CAM={st,track,last:null,miss:0,busy:false,torch:false,t:null,pend:null,ign:null,cand:null,t0:0};
   let caps={};try{caps=track.getCapabilities?track.getCapabilities():{}}catch(_){}$("#btnTorch").classList.toggle("hide",!caps.torch);
   try{if(caps.focusMode&&caps.focusMode.includes("continuous"))await track.applyConstraints({advanced:[{focusMode:"continuous"}]})}catch(_){}
-  const loop=async()=>{if(!CAM)return;if(!CAM.busy&&v.readyState>=2){CAM.busy=true;
-      try{const code=await dec(v);if(code){if(code!==CAM.last){CAM.last=code;sumar(code,qtyEsc());const w=$("#camWrap");w.classList.add("hit");setTimeout(()=>w.classList.remove("hit"),400)}CAM.miss=0}else if(++CAM.miss>6)CAM.last=null}catch(_){}
+  const loop=async()=>{if(!CAM)return;if(!CAM.busy&&v.readyState>=2&&!$("#dlgCod").open){CAM.busy=true;
+      try{hallar(await dec(v))}catch(_){}
       if(CAM)CAM.busy=false}
     if(CAM)CAM.t=setTimeout(loop,110)};loop()}
 function camOff(){if(!CAM)return;clearTimeout(CAM.t);try{CAM.st.getTracks().forEach(t=>t.stop())}catch(_){}CAM=null;$("#vid").srcObject=null;$("#camWrap").style.display="none";$("#btnCam").classList.remove("hide");$("#btnTorch").classList.remove("on")}
