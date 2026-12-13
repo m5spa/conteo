@@ -117,6 +117,7 @@ dialog::backdrop{background:rgba(0,0,0,.45)}
       <input type="text" id="manual" inputmode="numeric" class="grow" placeholder="O escribe el código y Enter" autocomplete="off">
       <button type="button" class="btn sm" id="btnUndo">↶ Deshacer</button>
     </div>
+    <button type="button" class="btn" id="btnBus" style="width:100%;margin-top:8px">🔍 Buscar producto por nombre</button>
     <div class="qty">Unidades por escaneo:
       <button type="button" class="btn sm" data-q="1">1</button><button type="button" class="btn sm" data-q="6">6</button><button type="button" class="btn sm" data-q="10">10</button><button type="button" class="btn sm" data-q="12">12</button>
       <input type="number" id="q" min="1" step="1" value="1" aria-label="Unidades por escaneo"><span>vuelve a 1 después de cada escaneo</span></div>
@@ -157,6 +158,13 @@ dialog::backdrop{background:rgba(0,0,0,.45)}
   <input type="text" id="nomMarca" placeholder="Marca (si es nuevo)" style="width:100%;font-size:17px;margin-top:8px" autocomplete="off">
   <div id="nomSug" style="max-height:34vh;overflow:auto;margin-top:6px"></div>
   <div class="row" style="justify-content:flex-end;margin-top:12px"><button class="btn" value="no">Ahora no</button><button class="btn pri" value="si">Guardar nombre</button></div>
+</form></dialog>
+<dialog id="dlgBus"><form method="dialog">
+  <h2>Buscar producto</h2>
+  <p class="help">Escribe parte del nombre, la marca o el código. Funciona sin internet. Toca el producto para sumarle las unidades indicadas.</p>
+  <input type="text" id="busTxt" placeholder="Ej: convertidor hdmi" style="width:100%;font-size:17px" autocomplete="off">
+  <div id="busLst" style="max-height:44vh;overflow:auto;margin-top:8px"></div>
+  <div class="row" style="justify-content:flex-end;margin-top:10px"><button class="btn" value="no">Cerrar</button></div>
 </form></dialog>
 <dialog id="dlgCod"><form method="dialog">
   <h2>La cámara vio varios códigos</h2>
@@ -236,7 +244,7 @@ function flash(cls,t,s){const e=$("#last");e.className="last "+cls;e.innerHTML=`
 
 /* --- contar --- */
 function qtyEsc(){const v=Math.round(+$("#q").value||1);$("#q").value=1;return v>0?v:1}
-function sumar(code,q){code=String(code||"").trim();if(!code||!C||C.fin||$("#dlgNom").open||$("#dlgMed").open)return;if(A[clave(code)])code=A[clave(code)];
+function sumar(code,q){code=String(code||"").trim();if(!code||!C||C.fin||$("#dlgNom").open||$("#dlgMed").open||$("#dlgBus").open)return;if(A[clave(code)])code=A[clave(code)];
   const k=Object.keys(C.items).find(x=>clave(x)===clave(code))||code;
   if(!(k in C.items)){C.items[k]=0;C.orden.push(k)}else{C.orden=C.orden.filter(x=>x!==k);C.orden.push(k)}
   C.items[k]+=q;C.log.push({c:k,q});if(C.log.length>5000)C.log.splice(0,C.log.length-5000);save();
@@ -310,6 +318,13 @@ let codLst=[];
 function codAbrir(l){codLst=l;beep(false);$("#codLst").innerHTML=l.map(c=>`<button type="button" class="btn" data-cod="${esc(c)}" style="display:block;width:100%;margin-bottom:6px;font-family:ui-monospace,Consolas,monospace;font-size:17px">${esc(c)}</button>`).join("");$("#dlgCod").showModal()}
 $("#codLst").addEventListener("click",e=>{const b=e.target.closest("[data-cod]");if(!b)return;const c=b.dataset.cod;$("#dlgCod").close("si");if(CAM)CAM.last=c;sumar(c,qtyEsc())});
 $("#dlgCod").addEventListener("close",()=>{if($("#dlgCod").returnValue!=="si"&&CAM)CAM.ign=new Set(codLst)});
+function busRender(){const q=nrm($("#busTxt").value.trim()),box=$("#busLst"),ps=(L&&L.prods)||[];
+  if(!ps.length){box.innerHTML='<p class="help">Primero carga la lista de productos (pantalla de inicio).</p>';return}
+  const m=(q?ps.filter(p=>q.split(/\s+/).every(t=>nrm(p.n+" "+p.cs).includes(t))):ps).slice(0,40);
+  box.innerHTML=m.map(p=>{const k=Object.keys(C.items).find(x=>clave(x)===clave(p.c)),n=k?C.items[k]:0;return `<div data-bus="${esc(p.c)}" style="padding:9px 10px;border:1px solid var(--line);border-radius:8px;margin-bottom:6px;cursor:pointer"><b style="display:block;font-size:15px">${esc(p.n)}</b><span style="font-size:12px;color:var(--muted);font-family:ui-monospace,Consolas,monospace">${esc(p.c)}</span>${n?` <span class="pill" style="background:var(--ok-soft);color:var(--ok)">${n} contadas</span>`:""}</div>`}).join("")||'<p class="help">Ningún producto coincide. Si es nuevo, escanea su código de barras para crearlo.</p>'}
+$("#btnBus").onclick=()=>{if(!C||C.fin)return;camOff();$("#busTxt").value="";busRender();$("#dlgBus").showModal();setTimeout(()=>$("#busTxt").focus(),60)};
+$("#busTxt").addEventListener("input",busRender);
+$("#busLst").addEventListener("click",e=>{const d=e.target.closest("[data-bus]");if(!d)return;const c=d.dataset.bus,q=qtyEsc();$("#dlgBus").close("si");sumar(c,q)});
 async function camOn(){ac();let st;
   try{st=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:"environment"},width:{ideal:1280},height:{ideal:720}},audio:false})}
   catch(e){toast("No se pudo abrir la cámara. Revisa que Chrome tenga permiso de cámara para esta página.");return}
