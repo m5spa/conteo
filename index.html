@@ -181,6 +181,7 @@ dialog::backdrop{background:rgba(0,0,0,.45)}
     <label>Largo (cm)<input type="number" inputmode="decimal" step="0.1" min="0" id="mP"></label>
     <label>Peso con caja (kg)<input type="number" inputmode="decimal" step="0.001" min="0" id="mK"></label>
   </div>
+  <label style="display:flex;gap:8px;align-items:center;margin-top:12px;font-size:14px"><input type="checkbox" id="mFull" style="width:22px;height:22px"> Se vende solo por Full (no necesita medidas ni peso)</label>
   <div class="row" style="justify-content:flex-end;margin-top:12px"><button class="btn" value="no">Cancelar</button><button class="btn pri" value="si">Guardar medidas</button></div>
 </form></dialog>
 <dialog id="dlgAsk"><form method="dialog">
@@ -216,7 +217,7 @@ const vacio=c=>!c||!Object.values(c.items||{}).some(v=>v>0);
 const unid=c=>Object.values(c.items||{}).reduce((s,v)=>s+(v>0?v:0),0);
 function medDe(c){const k=clave(c);if(M[k])return M[k];const t=L&&L.med&&L.med[k];if(!t)return null;const v=t.split("*").map(x=>x===""?null:+x);return{a:v[0],h:v[1],p:v[2],kg:v[3],lista:true}}
 const fx=x=>x==null||x===""||!isFinite(x)?"?":String(x).replace(".",",");
-function medTxt(c){const m=medDe(c);if(!m)return '<div class="med no">📏 Sin medidas</div>';return `<div class="med si">📏 ${fx(m.a)} × ${fx(m.h)} × ${fx(m.p)} cm · ${fx(m.kg)} kg${m.lista?"":" (nueva)"}</div>`}
+function medTxt(c){const m=medDe(c);if(m&&m.full)return '<div class="med si">📦 Solo Full (sin medidas)</div>';if(!m)return '<div class="med no">📏 Sin medidas</div>';return `<div class="med si">📏 ${fx(m.a)} × ${fx(m.h)} × ${fx(m.p)} cm · ${fx(m.kg)} kg${m.lista?"":" (nueva)"}</div>`}
 function save(){grabar(K_C,C);render()}
 
 /* --- conexión --- */
@@ -278,9 +279,9 @@ $("#btnBack").onclick=()=>{if(!C)return;camOff();const n=BODS[C.bodega].n;
   C=null;try{localStorage.removeItem(K_C)}catch(_){}render()};
 let medC=null;
 function medAbrir(c){medC=c;const m=medDe(c)||{};$("#medTit").textContent=nombre(c)||("Código "+c);
-  [["mA","a"],["mH","h"],["mP","p"],["mK","kg"]].forEach(([id,k])=>{$("#"+id).value=m[k]!=null&&isFinite(m[k])?m[k]:""});camOff();$("#dlgMed").showModal();setTimeout(()=>$("#mA").focus(),60)}
+  [["mA","a"],["mH","h"],["mP","p"],["mK","kg"]].forEach(([id,k])=>{$("#"+id).value=m[k]!=null&&isFinite(m[k])?m[k]:""});$("#mFull").checked=!!m.full;camOff();$("#dlgMed").showModal();setTimeout(()=>$("#mA").focus(),60)}
 $("#dlgMed").addEventListener("close",()=>{const c=medC;medC=null;if($("#dlgMed").returnValue!=="si"||!c)return;
-  const v=id=>{const x=$("#"+id).value.trim().replace(",",".");return x===""?null:+x};const m={a:v("mA"),h:v("mH"),p:v("mP"),kg:v("mK")};
+  const v=id=>{const x=$("#"+id).value.trim().replace(",",".");return x===""?null:+x};const m={a:v("mA"),h:v("mH"),p:v("mP"),kg:v("mK")};if($("#mFull").checked)m.full=true;
   if(Object.values(m).every(x=>x==null)){delete M[clave(c)]}else M[clave(c)]=m;grabar(K_M,M);render();toast("Medidas guardadas para todas las unidades de este producto");
   if(C&&!C.fin){const e=$("#last");e.className="last ok";e.innerHTML=`<div class="t">${esc(nombre(c)||"Código "+c)}</div>${medTxt(c)}`}});
 document.addEventListener("click",e=>{const b=e.target.closest("[data-med]");if(b){e.stopPropagation();medAbrir(b.dataset.med)}},true);
@@ -347,7 +348,8 @@ function texto(){const f=new Date(C.inicio),p=n=>String(n).padStart(2,"0");
   const fecha=`${f.getFullYear()}-${p(f.getMonth()+1)}-${p(f.getDate())}`,hora=`${p(f.getHours())}:${p(f.getMinutes())}`;
   return ["CONTEO-M5 v1","id: "+C.id,"bodega: "+C.bodega,"quien: "+(C.quien||""),"fecha: "+fecha,"hora: "+hora,"inicio: "+C.inicio,
     ...C.orden.filter(c=>C.items[c]>0).map(c=>c+"\t"+C.items[c]),
-    ...Object.entries(M).map(([k,m])=>"med: "+k+"\t"+[m.a,m.h,m.p,m.kg].map(x=>x==null?"-":x).join("\t")),
+    ...Object.entries(M).filter(([k,m])=>[m.a,m.h,m.p,m.kg].some(x=>x!=null)).map(([k,m])=>"med: "+k+"\t"+[m.a,m.h,m.p,m.kg].map(x=>x==null?"-":x).join("\t")),
+    ...Object.entries(M).filter(([k,m])=>m.full).map(([k])=>"solofull: "+k),
     ...C.orden.filter(c=>C.items[c]>0&&!enLista(c)&&N[clave(c)]).map(c=>"nom: "+c+"\t"+N[clave(c)]+(NB[clave(c)]?"\t"+NB[clave(c)]:"")),
     ...Object.entries(A).map(([k,p])=>"alias: "+k+"\t"+p),"FIN"].join("\n")}
 $("#btnFin").onclick=async()=>{if(!Object.values(C.items).some(v=>v>0))return toast("Todavía no cuentas nada");if(!(await ask("¿Terminaste de contar? Podrás seguir contando después si te falta algo.","Terminar")))return;camOff();C.fin=true;save()};
